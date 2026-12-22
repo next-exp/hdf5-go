@@ -9,7 +9,54 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/next-exp/hdf5-go/internal/h5test"
 )
+
+func TestCreateDatasetFailureClosesDatatypeCopy(t *testing.T) {
+	version, err := LibVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version.Major == 1 && version.Minor < 12 {
+		t.Skip("counting datatype IDs requires HDF5 1.12 or later")
+	}
+
+	f, err := CreateFile(filepath.Join(t.TempDir(), "duplicate.h5"), F_ACC_TRUNC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	space, err := CreateSimpleDataspace([]uint{1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer space.Close()
+	dtype, err := T_STD_U32LE.Copy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dtype.Close()
+	dset, err := f.CreateDataset("values", dtype, space)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dset.Close()
+
+	before := h5test.DatatypeCount()
+	if before < 0 {
+		t.Fatal("could not count open datatype IDs")
+	}
+	if _, err := f.CreateDataset("values", dtype, space); err == nil {
+		t.Fatal("creating a duplicate dataset succeeded")
+	}
+	if dtype.Type() != DATATYPE {
+		t.Fatal("failed creation closed the caller's datatype")
+	}
+	if after := h5test.DatatypeCount(); after != before {
+		t.Fatalf("open datatype IDs after failed creation: got %d, want %d", after, before)
+	}
+}
 
 func TestOpenDatasetReadClose(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "open-dataset.h5")

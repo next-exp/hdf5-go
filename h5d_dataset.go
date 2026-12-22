@@ -36,7 +36,7 @@ func createDataset(id C.hid_t, name string, dtype *Datatype, dspace *Dataspace, 
 	defer C.free(unsafe.Pointer(c_name))
 	hid := C.H5Dcreate2(id, c_name, dtype.id, dspace.id, P_DEFAULT.id, dcpl.id, P_DEFAULT.id)
 	if err := checkID(hid); err != nil {
-		return nil, err
+		return nil, errors.Join(err, dtype.Close())
 	}
 	return newDataset(hid, dtype), nil
 }
